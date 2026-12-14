@@ -3,7 +3,7 @@
 // Забирает у бота новые посты канала и их правки, обновляет data/catalog.json и скачивает фото.
 const fs = require('fs');
 const path = require('path');
-const { parseCaption, statusFromText, cleanDescription } = require('./parse');
+const { parseCaption, statusFromText, cleanDescription, detectCategory, normalizeSizes, CATEGORIES } = require('./parse');
 
 const ROOT = path.join(__dirname, '..');
 const CATALOG = path.join(ROOT, 'data', 'catalog.json');
@@ -251,6 +251,28 @@ async function main() {
     const cleaned = cleanDescription(item.description);
     if (cleaned !== item.description) {
       item.description = cleaned;
+      item.updated = now();
+    }
+  }
+
+  // подтягиваем старые вещи под обновлённые правила: новые категории и размеры
+  if (!Array.isArray(catalog.categories)) catalog.categories = [];
+  for (const category of CATEGORIES) {
+    if (catalog.categories.includes(category)) continue;
+    const other = catalog.categories.indexOf('Другое');
+    if (category === 'Другое' || other < 0) catalog.categories.push(category);
+    else catalog.categories.splice(other, 0, category);
+  }
+  for (const item of catalog.items) {
+    if (item.manual) continue;
+    const category = detectCategory(item.title || '');
+    if (category !== item.category) {
+      item.category = category;
+      item.updated = now();
+    }
+    const sizes = normalizeSizes(item.size || '', item.category);
+    if (JSON.stringify(sizes) !== JSON.stringify(item.sizes || [])) {
+      item.sizes = sizes;
       item.updated = now();
     }
   }
