@@ -12,7 +12,7 @@
   const state = {
     items: [], byId: new Map(), info: { text: '', links: [] }, admin: false, categories: [],
     config: { seller: '', channel: '', bot: null },
-    q: '', cat: '', sizes: new Set(), sort: 'new', fav: new Set(), cart: new Set(),
+    q: '', cats: new Set(), sizes: new Set(), sort: 'new', fav: new Set(), cart: new Set(),
     tab: 'catalog', scroll: {}, adminFilter: 'available', adminQ: '',
     orders: [], ordersError: '', orderFilter: 'active', orderGroup: 'orders', orderQ: '', orderDraft: null,
     users: [], usersError: '', usersQ: '',
@@ -755,7 +755,7 @@
   // ---------- каталог ----------
   const available = () => state.items.filter((i) => i.status === 'available');
   function matches(it, skip) {
-    if (skip !== 'cat' && state.cat && it.category !== state.cat) return false;
+    if (skip !== 'cat' && state.cats.size && !state.cats.has(it.category)) return false;
     if (skip !== 'size' && state.sizes.size && !(it.sizes || []).some((s) => state.sizes.has(s))) return false;
     if (state.q) {
       const hay = it._hay || (it._hay = norm([it.title, it.category, it.size, (it.sizes || []).join(' '), (it.tags || []).join(' '), it.description].join(' ')));
@@ -798,16 +798,16 @@
 
     // лента в шапке: «Все», три ходовые категории и «Ещё»
     const shown = pop.slice();
-    if (state.cat && !shown.includes(state.cat)) shown.unshift(state.cat);
+    [...state.cats].reverse().forEach((c) => { if (!shown.includes(c)) shown.unshift(c); });
     $('cats').replaceChildren(
-      h('button', { class: 'cat', type: 'button', 'aria-pressed': !state.cat, onclick: () => setCat('') }, 'Все'),
-      ...shown.map((c) => h('button', { class: 'cat', type: 'button', 'aria-pressed': state.cat === c, onclick: () => setCat(c) }, shortCat(c))),
+      h('button', { class: 'cat', type: 'button', 'aria-pressed': !state.cats.size, onclick: clearCats }, 'Все'),
+      ...shown.map((c) => h('button', { class: 'cat', type: 'button', 'aria-pressed': state.cats.has(c), onclick: () => toggleCat(c) }, shortCat(c))),
       h('button', { class: 'cat cat-more', type: 'button', onclick: () => openSheet('filters') }, 'Ещё'));
 
     // шторка «Тип вещи»
     $('sheet-cats').replaceChildren(
-      h('button', { class: 'fchip', type: 'button', 'aria-pressed': !state.cat, onclick: () => setCat('') }, 'Все'),
-      ...cats.map((c) => h('button', { class: 'fchip', type: 'button', 'aria-pressed': state.cat === c, onclick: () => setCat(c) }, c)));
+      h('button', { class: 'fchip', type: 'button', 'aria-pressed': !state.cats.size, onclick: clearCats }, 'Все'),
+      ...cats.map((c) => h('button', { class: 'fchip', type: 'button', 'aria-pressed': state.cats.has(c), onclick: () => toggleCat(c) }, c)));
 
     // экран размера
     const sizes = new Set();
@@ -824,21 +824,22 @@
     sum.textContent = chosen.length ? chosen.join(', ') : 'любой';
     sum.classList.toggle('is-on', chosen.length > 0);
 
-    const active = (state.cat ? 1 : 0) + state.sizes.size;
+    const active = state.cats.size + state.sizes.size;
     $('fcount').hidden = !active;
     $('fcount').textContent = active;
     $('open-filters').classList.toggle('is-on', active > 0);
 
     // чипы выбранного под шапкой
     const chips = [];
-    if (state.cat) chips.push(h('button', { class: 'fx', type: 'button', onclick: () => setCat('') }, shortCat(state.cat), h('b', {}, '×')));
+    [...state.cats].forEach((c) => chips.push(h('button', { class: 'fx', type: 'button', onclick: () => toggleCat(c) }, shortCat(c), h('b', {}, '×'))));
     chosen.forEach((s) => chips.push(h('button', { class: 'fx', type: 'button', onclick: () => toggleSize(s) }, s, h('b', {}, '×'))));
     $('active').replaceChildren(...chips);
   }
-  function setCat(c) { state.cat = c; haptic(); renderCatalog(); }
+  function toggleCat(c) { if (state.cats.has(c)) state.cats.delete(c); else state.cats.add(c); haptic(); renderCatalog(); }
+  function clearCats() { state.cats.clear(); haptic(); renderCatalog(); }
   function toggleSize(s) { if (state.sizes.has(s)) state.sizes.delete(s); else state.sizes.add(s); haptic(); renderCatalog(); }
   function resetFilters() {
-    state.q = ''; state.cat = ''; state.sizes.clear();
+    state.q = ''; state.cats.clear(); state.sizes.clear();
     $('q').value = ''; $('q-clear').hidden = true;
     renderCatalog();
   }
@@ -849,7 +850,7 @@
     else if (state.sort === 'dear') list.sort((a, b) => (b.price || 0) - (a.price || 0) || b.date - a.date);
     else list.sort((a, b) => b.date - a.date);
     $('grid').replaceChildren(...list.map(card));
-    const filtered = !!(state.q || state.cat || state.sizes.size);
+    const filtered = !!(state.q || state.cats.size || state.sizes.size);
     const countText = list.length + ' ' + plural(list.length, 'вещь', 'вещи', 'вещей');
     $('count').textContent = countText;
     $('cta-count').textContent = countText;
@@ -1034,7 +1035,7 @@
     if (state.depth > 1) { state.depth--; history.back(); }
     else location.replace('#filters');
   }
-  function resetFilterSheet() { state.cat = ''; state.sizes.clear(); renderCatalog(); }
+  function resetFilterSheet() { state.cats.clear(); state.sizes.clear(); renderCatalog(); }
 
   // ---------- управление ----------
   function renderAdmin() {
