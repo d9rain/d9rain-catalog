@@ -14,10 +14,17 @@ const CATEGORY_RULES = [
   ['Аксессуары', /(?<![а-яёa-z])(ремень|ремн|перчатк|брелок|браслет|маск|сумк|очки|кольц|цеп|кошел|рюкзак|шарф|носк|трус|боксер|набор трус|подвеск|часы)/],
   ['Винил', /(?<![а-яёa-z])(винил|vinyl|пластинк)/],
 ];
-const CATEGORIES = CATEGORY_RULES.map((r) => r[0]).concat('Другое');
+const FUNKO = 'Funko Pop';
+const CATEGORIES = CATEGORY_RULES.map((r) => r[0]).concat(FUNKO, 'Другое');
+const FUNKO_TAG = /^#(?:funko|ф[ау]нко)(?:_?(?:pop|поп))?$/i;
+const FUNKO_NAME = /(?:^|[^a-zа-яё0-9])(?:funko|ф[ау]нко)[\s._–—-]*(?:pop|поп)(?![a-zа-яё])|(?:фигурк[аиу]|figure)\s+(?:funko|ф[ау]нко)(?![a-zа-яё])/i;
 
-function detectCategory(title) {
+function detectCategory(title, tags = []) {
   const t = String(title || '').trim().toLowerCase();
+  if (tags.some((tag) => FUNKO_TAG.test(tag))) return FUNKO;
+  // «Funko Pop! Vinyl» и «Funko Pop Маска» — фигурки, «Футболка Funko Pop» — одежда.
+  const pos = t.search(FUNKO_NAME);
+  if (pos >= 0 && !CATEGORY_RULES.some(([name, re]) => name !== 'Винил' && re.test(t.slice(0, pos)))) return FUNKO;
   for (const [name, re] of CATEGORY_RULES) if (re.test(t)) return name;
   return 'Другое';
 }
@@ -27,6 +34,7 @@ const US_TO_EU = { 6: '38.5', 6.5: '39', 7: '40', 7.5: '40.5', 8: '41', 8.5: '42
 
 // "L", "2хл", "S M L", "12us 46eu", "O/S" -> ['L'], ['2XL'], ['S','M','L'], ['EU 46'], ['One Size']
 function normalizeSizes(raw, category) {
+  if (category === FUNKO) return [];
   const src = String(raw || '');
   if (!src.trim()) return [];
   const out = [];
@@ -142,9 +150,13 @@ function cleanTitle(line) {
 function parseCaption(caption) {
   const text = String(caption || '').replace(/\r/g, '');
   const lines = text.split('\n').map((l) => l.replace(/[^\S\n]+/g, ' ').trim());
-  const titleIdx = lines.findIndex((l) => l && !/^#/.test(l));
-  const title = cleanTitle(titleIdx >= 0 ? lines[titleIdx] : '');
-  const category = detectCategory(title);
+  const tags = hashtags(text).filter((t) => !STATUS_TAGS.test(t));
+  // Номер на коробке или тег серии может стоять в начале названия.
+  const titleIdx = lines.findIndex((l) => l && (!l.startsWith('#') ||
+    (/^#\S+\s+[^#\s]/.test(l) && (FUNKO_NAME.test(l) || tags.some((tag) => FUNKO_TAG.test(tag))))));
+  const title = cleanTitle(titleIdx >= 0 ? lines[titleIdx].replace(/^#(\S+)\s+/, (m, tag) =>
+    FUNKO_TAG.test('#' + tag) ? '' : m) : '');
+  const category = detectCategory(title, tags);
 
   let size = '';
   let condition = '';
@@ -161,13 +173,12 @@ function parseCaption(caption) {
   });
   const description = cleanDescription(rest.join('\n'));
   const { price, priceFrom } = parsePrice(text);
-  const tags = hashtags(text).filter((t) => !STATUS_TAGS.test(t));
   return {
     title, category, size, sizes: normalizeSizes(size, category), condition,
     price, priceFrom, description, tags, status: statusFromText(text),
   };
 }
 
-const api = { parseCaption, normalizeSizes, detectCategory, statusFromText, sizeRank, hashtags, CATEGORIES, cleanDescription, isServiceLine };
+const api = { parseCaption, normalizeSizes, detectCategory, statusFromText, sizeRank, hashtags, CATEGORIES, FUNKO, cleanDescription, isServiceLine };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.D9Parse = api;
 })();

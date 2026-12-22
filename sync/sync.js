@@ -264,8 +264,8 @@ async function main() {
     else catalog.categories.splice(other, 0, category);
   }
   for (const item of catalog.items) {
-    if (item.manual) continue;
-    const category = detectCategory(item.title || '');
+    if (item.manual || item.source === 'manual') continue;
+    const category = detectCategory(item.title || '', item.tags || []);
     if (category !== item.category) {
       item.category = category;
       item.updated = now();

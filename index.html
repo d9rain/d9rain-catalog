@@ -17,7 +17,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23050507'/%3E%3Ctext x='16' y='22' font-family='Arial,sans-serif' font-size='14' font-weight='800' font-style='italic' fill='%23dcecfb' text-anchor='middle'%3ED9%3C/text%3E%3C/svg%3E">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <!-- при обновлении app.js или styles.css поднимайте ?v= — иначе браузер и Telegram могут смешать новую страницу со старым скриптом -->
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 <main id="app">
@@ -60,6 +60,66 @@
       <p class="empty-title">Ничего не нашлось</p>
       <p>Попробуйте другой запрос или уберите часть фильтров.</p>
       <button type="button" class="btn btn-quiet" id="empty-reset">Сбросить фильтры</button>
+    </div>
+  </section>
+
+  <section id="view-funko" class="view" hidden aria-label="Funko Pop">
+    <header class="top top-simple">
+      <div class="funko-title">
+        <h1 class="page-title">Funko Pop</h1>
+        <a id="funko-add" class="link-btn" href="#edit/new" hidden>+ Добавить фигурку</a>
+      </div>
+      <div id="funko-tools" hidden>
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+          <input id="funko-q" type="search" placeholder="Персонаж, серия или номер" aria-label="Поиск по Funko Pop" autocomplete="off" enterkeyhint="search">
+          <button type="button" class="search-clear" id="funko-clear" aria-label="Очистить поиск" hidden>×</button>
+        </label>
+        <div class="filterbar">
+          <span id="funko-count" class="count" role="status"></span>
+          <label class="plate plate-select">
+            <select id="funko-sort" aria-label="Сортировка Funko Pop"></select>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </label>
+        </div>
+      </div>
+    </header>
+    <div id="funko-grid" class="grid"></div>
+    <div id="funko-no-results" class="empty" hidden>
+      <p class="empty-title">Ничего не нашлось</p>
+      <button type="button" id="funko-reset" class="btn btn-quiet">Показать все фигурки</button>
+    </div>
+    <div id="funko-empty" class="empty" hidden>
+      <svg class="funko-box" viewBox="0 0 180 152" aria-hidden="true">
+        <defs>
+          <linearGradient id="foil" x1="0" x2=".28" y1="0" y2="1">
+            <stop stop-color="#f8fcff"/><stop offset=".42" stop-color="#94b7da"/>
+            <stop offset=".57" stop-color="#effaff"/><stop offset="1" stop-color="#86aed5"/>
+          </linearGradient>
+          <linearGradient id="glass" x2="1" y2="1">
+            <stop stop-color="#36516d"/><stop offset=".5" stop-color="#0d131b"/><stop offset="1" stop-color="#23384e"/>
+          </linearGradient>
+        </defs>
+        <g transform="rotate(-7 90 76)">
+          <path d="M47 22 70 12h74l-21 10Z" fill="#627c99"/>
+          <path d="M123 22 144 12v109l-21 12Z" fill="#344b64"/>
+          <path d="M130 42l8-4v60l-8 5Z" fill="#131e2c"/>
+          <rect x="47" y="22" width="76" height="111" rx="3" fill="url(#foil)"/>
+          <rect x="53" y="41" width="64" height="74" rx="5" fill="url(#glass)"/>
+          <g stroke="url(#foil)" stroke-width="2.4">
+            <path d="M73 109v-9l-5-3 6-11h22l6 11-5 3v9h-9l-3-7-3 7Z" fill="#26394e"/>
+            <rect x="61" y="52" width="48" height="35" rx="10" fill="#0b121d"/>
+            <path d="m62 66 8-7 12 4 9-5 17 7"/>
+          </g>
+          <g fill="#e1f1ff"><circle cx="74" cy="74" r="3.6"/><circle cx="96" cy="74" r="3.6"/></g>
+          <text x="54" y="37" fill="#121c28" font-size="14" font-weight="900" font-style="italic">D9</text>
+          <path d="M55 121h35v4H55zm43 0h1v7h-1zm3 0h3v7h-3zm5 0h1v7h-1zm4 0h2v7h-2zm4 0h1v7h-1z" fill="#344b64"/>
+        </g>
+        <path d="m24 48 3 10 9 3-9 3-3 10-3-10-9-3 9-3zm126 48 2 7 7 2-7 2-2 7-2-7-7-2 7-2zM47 9l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z" fill="url(#foil)"/>
+      </svg>
+      <p class="empty-title">Пока нет фигурок в наличии</p>
+      <p>Ищете конкретную фигурку? Напишите нам имя персонажа или номер на коробке.</p>
+      <a id="funko-ask" class="btn" data-ext target="_blank" rel="noopener" hidden>Спросить о поступлении</a>
     </div>
   </section>
 
@@ -141,6 +201,7 @@
 
 <nav id="tabbar" class="tabbar" aria-label="Разделы">
   <a href="#" data-tab="catalog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Каталог</span></a>
+  <a href="#funko" data-tab="funko"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="13" rx="4"/><circle cx="8" cy="10" r="1"/><circle cx="16" cy="10" r="1"/><path d="m9 16-2 5h10l-2-5"/></svg><span>Funko Pop</span></a>
   <a href="#fav" data-tab="fav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.6 13a4.9 4.9 0 0 1 7-6.9l.4.4.4-.4a4.9 4.9 0 0 1 7 6.9z"/></svg><span>Избранное<i id="fav-badge" class="badge" hidden></i></span></a>
   <a href="#cart" data-tab="cart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1.2 12H7.2zM9 8V6a3 3 0 0 1 6 0v2"/></svg><span>Корзина<i id="cart-badge" class="badge" hidden></i></span></a>
   <a href="#info" data-tab="info"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.2"/></svg><span>Инфо</span></a>
@@ -149,6 +210,7 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 <div id="boot" class="boot">Загружаем каталог…</div>
-<script src="app.js?v=10"></script>
+<script id="d9parse" src="sync/parse.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

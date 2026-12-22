@@ -27,6 +27,7 @@
     return 400;
   };
   const STATUS_LABEL = { available: 'В продаже', sold: 'Продано', hidden: 'Скрыто' };
+  const FUNKO = (window.D9Parse && window.D9Parse.FUNKO) || 'Funko Pop';
 
   // ---------- мелкие помощники ----------
   function h(tag, attrs, ...kids) {
@@ -202,15 +203,18 @@
   // только что загруженные фото показываем из памяти: на сайте они появятся через минуту-две
   const localPhotos = new Map();
   function applyCatalog(data) {
-    state.items = data.items.map((i) => Object.assign(i, { id: String(i.id) }));
+    state.items = data.items.map((i) => {
+      // Распознаём прежние посты до первой синхронизации, не меняя ручные правки.
+      const item = { ...i, id: String(i.id) };
+      if (item.source === 'channel' && !item.manual && window.D9Parse &&
+          window.D9Parse.detectCategory(item.title, item.tags || []) === FUNKO) item.category = FUNKO;
+      if (item.category === FUNKO) item.sizes = [];
+      return item;
+    });
     state.byId = new Map(state.items.map((i) => [i.id, i]));
     state.info = data.info || { text: '', links: [] };
-    state.categories = data.categories || [];
+    state.categories = [...new Set([...(data.categories || []), FUNKO])];
     state.config = Object.assign(state.config, data.config);
-  }
-  function loadParser() {
-    if (window.D9Parse || document.getElementById('d9parse')) return;
-    document.head.append(h('script', { id: 'd9parse', src: 'sync/parse.js' }));
   }
   function storedToken() {
     return new Promise((resolve) => {
@@ -232,7 +236,6 @@
     ghToken = token;
     storeToken(token);
     state.admin = true;
-    loadParser();
     applyCatalog((await readCatalog()).data); // владелец всегда видит самую свежую версию
     loadOrders().then(() => { if (state.admin) renderAdmin(); });
   }
@@ -749,19 +752,28 @@
             h('span', { class: 'price', html: priceHtml(it) }),
             label ? h('span', { class: 'tag' }, label) : null))),
       it.status !== 'available' ? h('span', { class: 'sold-mark' }, it.status === 'sold' ? 'Продано' : 'Скрыто') : null,
-      h('button', { class: 'heart', type: 'button', 'data-fav': it.id, 'aria-pressed': state.fav.has(it.id), html: HEART, onclick: (e) => toggleFav(it.id, e.currentTarget) }));
+      h('button', { class: 'heart', type: 'button', 'data-fav': it.id, 'aria-pressed': state.fav.has(it.id),
+        'aria-label': state.fav.has(it.id) ? 'Убрать из избранного' : 'В избранное', html: HEART, onclick: (e) => toggleFav(it.id, e.currentTarget) }));
   }
 
   // ---------- каталог ----------
   const available = () => state.items.filter((i) => i.status === 'available');
+  function matchesQuery(it, query) {
+    if (!query) return true;
+    const alias = it.category === FUNKO ? 'фанко поп функо поп funkopop' : '';
+    const hay = it._hay || (it._hay = norm([it.title, it.category, it.size, (it.sizes || []).join(' '),
+      (it.tags || []).join(' '), it.description, alias].join(' ')));
+    return norm(query).split(/\s+/).every((w) => hay.includes(w));
+  }
   function matches(it, skip) {
     if (skip !== 'cat' && state.cats.size && !state.cats.has(it.category)) return false;
     if (skip !== 'size' && state.sizes.size && !(it.sizes || []).some((s) => state.sizes.has(s))) return false;
-    if (state.q) {
-      const hay = it._hay || (it._hay = norm([it.title, it.category, it.size, (it.sizes || []).join(' '), (it.tags || []).join(' '), it.description].join(' ')));
-      for (const w of norm(state.q).split(/\s+/)) if (w && !hay.includes(w)) return false;
-    }
-    return true;
+    return matchesQuery(it, state.q);
+  }
+  function sortItems(list, sort) {
+    if (sort === 'cheap') return list.sort((a, b) => (a.price || Infinity) - (b.price || Infinity) || b.date - a.date);
+    if (sort === 'dear') return list.sort((a, b) => (b.price || 0) - (a.price || 0) || b.date - a.date);
+    return list.sort((a, b) => b.date - a.date);
   }
   // короткие подписи для ленты: длинные названия категорий не влезают в один ряд
   const SHORT_CAT = {
@@ -845,10 +857,7 @@
   }
   function renderCatalog() {
     renderFilters();
-    const list = available().filter((i) => matches(i));
-    if (state.sort === 'cheap') list.sort((a, b) => (a.price || Infinity) - (b.price || Infinity) || b.date - a.date);
-    else if (state.sort === 'dear') list.sort((a, b) => (b.price || 0) - (a.price || 0) || b.date - a.date);
-    else list.sort((a, b) => b.date - a.date);
+    const list = sortItems(available().filter((i) => matches(i)), state.sort);
     $('grid').replaceChildren(...list.map(card));
     const filtered = !!(state.q || state.cats.size || state.sizes.size);
     const countText = list.length + ' ' + plural(list.length, 'вещь', 'вещи', 'вещей');
@@ -858,6 +867,23 @@
     $('reset').hidden = !filtered;
     $('empty').hidden = list.length > 0;
     $('grid').hidden = !list.length;
+  }
+
+  // Отдельный поиск и сортировка. Размеры и фильтры одежды здесь не действуют.
+  function renderFunko() {
+    const stock = available().filter((i) => i.category === FUNKO);
+    const query = $('funko-q').value.trim().replace(/[#№]\s*(?=\d)/g, '');
+    const list = sortItems(stock.filter((it) => matchesQuery(it, query)), $('funko-sort').value);
+    $('funko-add').hidden = !state.admin;
+    $('funko-tools').hidden = !stock.length;
+    $('funko-clear').hidden = !$('funko-q').value;
+    $('funko-count').textContent = list.length + ' ' + plural(list.length, 'позиция', 'позиции', 'позиций');
+    $('funko-grid').replaceChildren(...list.map(card));
+    $('funko-grid').hidden = !list.length;
+    $('funko-no-results').hidden = !stock.length || !!list.length;
+    $('funko-empty').hidden = !!stock.length;
+    $('funko-ask').hidden = !state.config.seller;
+    $('funko-ask').href = sellerUrl('Здравствуйте! Подскажите, когда ожидается поступление Funko Pop?');
   }
 
   function renderFav() {
@@ -999,7 +1025,7 @@
             },
           }, 'Записать в заказы')) : null),
       h('div', { class: 'item-bar' },
-        h('button', { class: 'heart-lg', type: 'button', 'data-fav': it.id, 'aria-pressed': state.fav.has(it.id), 'aria-label': 'В избранное', html: HEART, onclick: (e) => toggleFav(it.id, e.currentTarget) }),
+        h('button', { class: 'heart-lg', type: 'button', 'data-fav': it.id, 'aria-pressed': state.fav.has(it.id), 'aria-label': state.fav.has(it.id) ? 'Убрать из избранного' : 'В избранное', html: HEART, onclick: (e) => toggleFav(it.id, e.currentTarget) }),
         sold && it.status === 'sold'
           ? ext({ class: 'btn btn-quiet' }, sellerUrl(), 'Спросить о похожих')
           : [sold ? null : cartBtn, ext({ class: 'btn' }, sellerUrl(orderText(it)), 'Написать')])));
@@ -1099,7 +1125,7 @@
     const src = isNew ? null : state.byId.get(String(id));
     if (!isNew && !src) { root.replaceChildren(h('div', { class: 'sheet-inner form' }, backBtn(), h('p', {}, 'Вещь не найдена.'))); return; }
     const item = isNew
-      ? { id: null, status: 'available', title: '', category: 'Футболки', size: '', condition: '', price: null, priceFrom: false, description: '', photos: [] }
+      ? { id: null, status: 'available', title: '', category: state.tab === 'funko' ? FUNKO : 'Футболки', size: '', condition: '', price: null, priceFrom: false, description: '', photos: [] }
       : JSON.parse(JSON.stringify(src));
     editing = { item, isNew };
 
@@ -1212,16 +1238,28 @@
     drawPhotos();
     drawStatus();
     const field = (label, control, hint) => h('label', { class: 'field' }, h('span', {}, label), control, hint ? h('div', { class: 'field-hint' }, hint) : null);
+    const sizeField = field('Размер', f.size, 'Пишите как в посте — фильтр по размерам соберётся сам.');
+    const heading = h('h1', {}, 'Редактирование');
+    function updateCategoryFields() {
+      const figure = f.category.value === FUNKO;
+      if (isNew) heading.textContent = figure ? 'Новая фигурка' : 'Новая вещь';
+      sizeField.hidden = figure && !f.size.value.trim();
+      f.title.placeholder = figure ? 'Funko Pop! BoJack Horseman #228' : 'Футболка Bladee Cold Visions';
+      f.price.placeholder = figure ? '2500' : '9000';
+      f.description.placeholder = figure ? 'Серия, издание, состояние коробки' : 'Замеры, особенности, комплект';
+    }
+    f.category.addEventListener('change', updateCategoryFields);
+    updateCategoryFields();
     root.replaceChildren(h('div', { class: 'sheet-inner form' },
       backBtn(),
-      h('h1', {}, isNew ? 'Новая вещь' : 'Редактирование'),
+      heading,
       photosBox,
       h('div', { class: 'field' }, h('span', {}, 'Статус'), seg),
       field('Название', f.title),
       field('Цена, ₽', f.price),
       h('label', { class: 'check' }, f.priceFrom, 'Показывать как «от …» (несколько вариантов)'),
       field('Категория', f.category),
-      field('Размер', f.size, 'Пишите как в посте — фильтр по размерам соберётся сам.'),
+      sizeField,
       field('Состояние', f.condition),
       field('Описание', f.description),
       src && src.msgId ? h('p', { class: 'field-hint' }, src.manual
@@ -1265,6 +1303,7 @@
   function afterDataChange() {
     state.items.forEach((i) => { delete i._hay; });
     renderCatalog();
+    if (state.tab === 'funko') renderFunko();
     refreshFavUi();
     refreshCartUi();
     if (state.admin) renderAdmin();
@@ -1306,11 +1345,12 @@
     if (overlay === 'editor') return name === 'owner' ? renderOwnerLogin() : name === 'editinfo' ? renderInfoEditor() : renderEditor(arg);
 
     state.depth = 0;
-    const tab = ['fav', 'cart', 'info'].includes(name) ? name : name === 'admin' && state.admin ? 'admin' : 'catalog';
+    const tab = ['funko', 'fav', 'cart', 'info'].includes(name) ? name : name === 'admin' && state.admin ? 'admin' : 'catalog';
     if (tab !== state.tab) {
       state.scroll[state.tab] = window.scrollY;
       state.tab = tab;
-      ['catalog', 'fav', 'cart', 'info', 'admin'].forEach((t) => { $('view-' + t).hidden = t !== tab; });
+      ['catalog', 'funko', 'fav', 'cart', 'info', 'admin'].forEach((t) => { $('view-' + t).hidden = t !== tab; });
+      if (tab === 'funko') renderFunko();
       if (tab === 'fav') renderFav();
       if (tab === 'cart') renderCart();
       window.scrollTo(0, state.scroll[tab] || 0);
@@ -1349,6 +1389,15 @@
     $('reset-sheet').addEventListener('click', resetFilterSheet);
     $('reset-sizes').addEventListener('click', () => { state.sizes.clear(); renderCatalog(); });
     $('cart-send').addEventListener('click', () => openLink(sellerUrl(cartText())));
+
+    const funkoQ = $('funko-q');
+    $('funko-sort').replaceChildren(...Array.from($('sort').options, (o) => o.cloneNode(true)));
+    $('funko-sort').addEventListener('change', renderFunko);
+    funkoQ.addEventListener('input', renderFunko);
+    funkoQ.addEventListener('keydown', (e) => { if (e.key === 'Enter') funkoQ.blur(); });
+    const clearFunko = () => { funkoQ.value = ''; renderFunko(); };
+    $('funko-clear').addEventListener('click', () => { clearFunko(); funkoQ.focus(); });
+    $('funko-reset').addEventListener('click', clearFunko);
 
     // скрытый вход владельца: пять быстрых нажатий по логотипу в шапке каталога
     const logo = document.querySelector('#view-catalog .wordmark');
@@ -1424,6 +1473,7 @@
     const start = (inTg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('tgWebAppStartParam') || '';
     const m = start.match(/^item_(\w+)$/);
     if (m && !/^#item/.test(location.hash)) history.replaceState(null, '', '#item/' + m[1]);
+    if (start === 'funko' && !/^#item/.test(location.hash)) history.replaceState(null, '', '#funko');
     route();
     $('boot').hidden = true;
   }
